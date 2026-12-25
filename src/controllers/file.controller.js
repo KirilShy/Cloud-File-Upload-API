@@ -128,19 +128,20 @@ async function listFiles(req, res) {
 
   const limit  = Math.min(parseInt(req.query.limit)  || 20, 100);
   const offset = Math.max(parseInt(req.query.offset) || 0,  0);
-  const context = req.query.context;
 
-  const where  = context ? 'WHERE context = $3' : '';
-  const params = context ? [limit, offset, context] : [limit, offset];
+  // Only these two columns can be filtered, and the values are always bound parameters.
+  const filters = [['context', req.query.context], ['ref_id', req.query.ref_id]]
+    .filter(([, value]) => typeof value === 'string' && value !== '');
+  const where  = filters.length ? `WHERE ${filters.map(([column], i) => `${column} = $${i + 1}`).join(' AND ')}` : '';
+  const values = filters.map(([, value]) => value);
 
   const [rows, total] = await Promise.all([
     db.query(
       `SELECT file_id, original_name, mime_type, size, context, ref_id, created_at
-       FROM uploaded_files ${where} ORDER BY created_at DESC LIMIT $1 OFFSET $2`,
-      params
+       FROM uploaded_files ${where} ORDER BY created_at DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset]
     ),
-    db.query(`SELECT COUNT(*) FROM uploaded_files ${context ? 'WHERE context = $1' : ''}`,
-      context ? [context] : []),
+    db.query(`SELECT COUNT(*) FROM uploaded_files ${where}`, values),
   ]);
 
   res.json({
@@ -163,7 +164,7 @@ async function listFiles(req, res) {
 // ── POST /api/files/presign ───────────────────────────────────────────
 // Returns a presigned PUT URL — the client uploads directly to S3 (no file passes through our server)
 async function presignUpload(req, res) {
-  const { filename, contentType } = req.body;
+  const { filename, contentType } = req.body ?? {};
   if (!filename || !contentType) {
     return res.status(400).json({ error: 'filename and contentType are required' });
   }
