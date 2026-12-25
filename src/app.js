@@ -1,4 +1,3 @@
-require('dotenv').config();
 const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
@@ -49,7 +48,7 @@ app.get('/api/health', async (_req, res) => {
     health.services.s3 = 'connected';
   } catch (e) {
     health.services.s3 = 'error';
-    health.services.s3Error = e.message;
+    console.error('[Health] S3:', e.message);
     health.status = 'degraded';
   }
 
@@ -59,7 +58,8 @@ app.get('/api/health', async (_req, res) => {
       health.services.db = 'connected';
     } catch (e) {
       health.services.db = 'error';
-      health.services.dbError = e.message;
+      health.status = 'degraded';
+      console.error('[Health] DB:', e.message);
     }
   } else {
     health.services.db = 'not configured';
@@ -103,11 +103,4 @@ app.use((err, req, res, _next) => {
   });
 });
 
-// ── Start ─────────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 4001;
-app.listen(PORT, () => {
-  console.log(`🚀  Cloud File Upload API → http://localhost:${PORT}`);
-  console.log(`    Auth required: ${process.env.REQUIRE_AUTH === 'true' ? 'yes' : 'no'}`);
-  console.log(`    Database:      ${process.env.DATABASE_URL ? 'configured' : 'not configured (optional)'}`);
-  console.log(`    Bucket:        ${process.env.AWS_BUCKET_NAME || '⚠ AWS_BUCKET_NAME not set'}`);
-});
+module.exports = app;
